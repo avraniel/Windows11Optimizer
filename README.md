@@ -1,33 +1,36 @@
-# Windows 11 Optimizer Pro Documentation
+<div align="center">
+
+# Windows 11 Optimizer Pro
+
+**A desktop utility for managing Windows settings, startup, privacy and cleanup.**
+
+![Platform](https://img.shields.io/badge/Platform-Windows%2011-2563EB?style=for-the-badge)
+
+[Releases](https://github.com/avraniel/Windows11Optimizer/releases) · [Issues](https://github.com/avraniel/Windows11Optimizer/issues)
+
+</div>
+
+---
 
 ## Features
-- **System Optimization**: Enhance performance by optimizing system settings.
-- **Startup Management**: Control which applications launch at startup to improve boot times.
-- **Privacy Protection**: Manage and disable telemetry and other privacy-invading settings.
-- **Disk Cleanup**: Delete unnecessary files to free up disk space.
-  
-## Installation
-1. **Download**: Obtain the installer from the official website.
-2. **Run Installer**: Open the downloaded file and follow the on-screen instructions.
-3. **Complete Setup**: Once the installation is complete, launch the application from the Start Menu.
 
-## Usage
-- Open the application to access the home dashboard.
-- Select a category from the left panel to perform specific tasks (e.g., Optimization, Privacy).
-- Click on the 'Run Optimization' button to apply recommended settings.
+- System settings and performance options
+- Startup application management
+- Privacy and telemetry settings
+- Disk cleanup
 
-## Troubleshooting
-- **Application Not Launching**: Ensure that your system meets the minimum requirements.
-- **Errors During Optimization**: Check if there are system restrictions or permissions issues. Run the application as an administrator.
+## Run from source
 
-## Safety Information
-- Always create a system restore point before making changes using the optimizer.
-- Review the recommended settings before applying them to prevent potential issues.
-- If unsure, consult the detailed documentation or seek assistance from support.
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe win11_optimizer_pro.py
+```
 
-## FAQs
-- **Is it safe to use Windows 11 Optimizer Pro?** Yes, the application is designed with safety in mind. However, always review changes before applying them.
-- **Can I revert changes made by the optimizer?** Yes, you can restore your system to the previous state if you create a restore point in advance.
+## Safety first
 
-## Conclusion
-Windows 11 Optimizer Pro is a powerful tool that allows users to optimize their systems for better performance and privacy. Follow the instructions above for a safe and effective experience.
+Create a restore point and back up important data before modifying system settings. Review each action individually; avoid blindly applying every optimization. Some actions may require administrator privileges. Performance improvements and successful rollback are not guaranteed.
+
+## License
+
+See [LICENSE.txt](LICENSE.txt).
