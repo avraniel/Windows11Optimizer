@@ -13,6 +13,7 @@ import customtkinter as ctk
 import os
 import subprocess
 import shutil
+import stat
 import ctypes
 import threading
 import sys
@@ -47,6 +48,7 @@ class Logger:
         # Setup file logging
         logging.basicConfig(
             filename=self.log_file,
+            encoding="utf-8",
             level=logging.INFO,
             format='%(asctime)s - %(levelname)s - %(message)s'
         )
@@ -210,14 +212,21 @@ class OptimizationEngine:
         errors = 0
         
         try:
+            root = Path(path)
+            if (not root.is_absolute() or ".." in root.parts or root.parent == root
+                    or root.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                self.log(f"   Skipping unsafe cleanup path: {path}")
+                return 0, 1
             for item in os.listdir(path):
                 item_path = os.path.join(path, item)
                 try:
-                    if os.path.isfile(item_path):
+                    if os.lstat(item_path).st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                        errors += 1
+                    elif os.path.isfile(item_path):
                         os.unlink(item_path)
                         count += 1
                     elif os.path.isdir(item_path):
-                        shutil.rmtree(item_path, ignore_errors=True)
+                        shutil.rmtree(item_path)
                         count += 1
                 except PermissionError:
                     errors += 1
@@ -225,10 +234,11 @@ class OptimizationEngine:
                     self.log(f"   ⚠️ Could not clean {item}: {e}")
                     errors += 1
         except Exception as e:
+            errors += 1
             self.log(f"   ⚠️ Error accessing {path}: {e}")
         
         if errors > 0:
-            self.log(f"   ⚠️ Could not remove {errors} items (in use)")
+            self.log(f"   ⚠️ Could not remove {errors} items")
         
         return count, errors
     
@@ -447,32 +457,21 @@ class OptimizationEngine:
                 self.log("   ⚠️ Could not retrieve power schemes")
                 return False
             
-            # Check if High Performance exists
-            if high_perf_guid in result.stdout:
-                success, _ = self.run_elevated_command(
-                    ["powercfg", "/setactive", high_perf_guid]
-                )
-                if success:
-                    self.log("   ✔️ High Performance mode activated")
-                    self.undo_stack.append({
-                        "action": "power_plan",
-                        "description": "Power plan change"
-                    })
-                    return True
-            else:
-                # Try to create it
-                self.log("   Creating High Performance power plan...")
-                self.run_elevated_command(
-                    ["powercfg", "-duplicatescheme", high_perf_guid]
-                )
-                success, _ = self.run_elevated_command(
-                    ["powercfg", "/setactive", high_perf_guid]
-                )
-                if success:
-                    self.log("   ✔️ High Performance mode activated")
-                    return True
-            
-            return False
+            if high_perf_guid not in result.stdout.lower():
+                # Supply the destination GUID explicitly to avoid parsing localized output.
+                destination = "64bc3c38-0eb7-4af6-8663-769c025b13f1"
+                if destination not in result.stdout.lower():
+                    success, _ = self.run_elevated_command(
+                        ["powercfg", "/duplicatescheme", high_perf_guid, destination]
+                    )
+                    if not success:
+                        return False
+                high_perf_guid = destination
+
+            success, _ = self.run_elevated_command(["powercfg", "/setactive", high_perf_guid])
+            if success:
+                self.log("   ✔️ High Performance mode activated")
+            return success
             
         except Exception as e:
             self.log(f"   ❌ Power settings error: {e}")
@@ -493,6 +492,10 @@ class OptimizationEngine:
             ("Setting Power Plan", self.set_high_performance_power),
         ]
         
+        if not self.is_admin:
+            self.log("Administrator privileges required")
+            return False
+        failed = []
         try:
             for i, (name, func) in enumerate(steps, 1):
                 if progress_callback:
@@ -501,11 +504,16 @@ class OptimizationEngine:
                 self.log(f"\n[{i}/{len(steps)}] {name}...")
                 
                 try:
-                    func()
+                    if not func():
+                        failed.append(name)
                 except Exception as e:
+                    failed.append(name)
                     self.log(f"   ⚠️ Error in {name}: {e}")
             
             self.log("\n" + "="*60)
+            if failed:
+                self.log("Incomplete steps: " + ", ".join(failed))
+                return False
             self.log("✅ OPTIMIZATION COMPLETE!")
             self.log("="*60 + "\n")
             return True
@@ -514,78 +522,56 @@ class OptimizationEngine:
             self.log(f"\n❌ Optimization failed: {e}\n")
             return False
     
-    def _clean_temp(self):
-        """Step 1: Clean temporary files"""
-        temp_paths = [
-            os.getenv('TEMP'),
-            os.path.join(os.environ.get('WINDIR', 'C:\\Windows'), 'Temp')
-        ]
-        
-        total = 0
-        for path in temp_paths:
+    def _clean_temp(self) -> bool:
+        paths = [os.getenv("TEMP"), os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Temp")]
+        complete = True
+        for path in dict.fromkeys(paths):
             if path:
                 count, errors = self.clean_directory(path)
-                total += count
+                complete = complete and errors == 0
                 self.log(f"   Cleaned {count} items in {path}")
-    
-    def _flush_dns(self):
-        """Step 2: Flush DNS cache"""
+        return complete
+
+    def _flush_dns(self) -> bool:
         success, _ = self.run_elevated_command(["ipconfig", "/flushdns"])
         if success:
             self.log("   ✔️ DNS cache flushed")
-    
-    def _clean_update_cache(self):
-        """Step 3: Clean Windows Update cache"""
+        return success
+
+    def _clean_update_cache(self) -> bool:
+        stopped, _ = self.run_elevated_command(["net", "stop", "wuauserv"])
+        if not stopped:
+            self.log("Windows Update stop unconfirmed. Skipping cache cleanup.")
+            return False
         try:
-            self.run_elevated_command(["net", "stop", "wuauserv"], timeout=30)
-            update_path = os.path.join(
-                os.environ.get('WINDIR', 'C:\\Windows'),
-                'SoftwareDistribution',
-                'Download'
-            )
-            count, _ = self.clean_directory(update_path)
-            self.log(f"   Cleaned {count} update cache files")
-            self.run_elevated_command(["net", "start", "wuauserv"], timeout=30)
-        except Exception as e:
-            self.log(f"   ⚠️ Update cache cleaning error: {e}")
-    
-    def _disable_telemetry(self):
-        """Step 4: Disable telemetry services"""
-        try:
-            self.run_elevated_command(
-                ["sc", "config", "DiagTrack", "start=disabled"],
-                use_shell=False
-            )
-            self.run_elevated_command(
-                ["sc", "stop", "DiagTrack"],
-                use_shell=False
-            )
-            self.log("   ✔️ Telemetry disabled")
-            self.undo_stack.append({
-                "action": "disable_telemetry",
-                "description": "Telemetry service configuration"
-            })
-        except Exception as e:
-            self.log(f"   ⚠️ Telemetry disable error: {e}")
-    
-    def _disable_sysmain(self):
-        """Step 5: Disable SysMain (Superfetch)"""
-        try:
-            self.run_elevated_command(
-                ["sc", "config", "SysMain", "start=disabled"],
-                use_shell=False
-            )
-            self.run_elevated_command(
-                ["sc", "stop", "SysMain"],
-                use_shell=False
-            )
-            self.log("   ✔️ SysMain disabled")
-            self.undo_stack.append({
-                "action": "disable_sysmain",
-                "description": "SysMain service configuration"
-            })
-        except Exception as e:
-            self.log(f"   ⚠️ SysMain disable error: {e}")
+            path = os.path.join(os.environ.get("WINDIR", r"C:\Windows"),
+                                "SoftwareDistribution", "Download")
+            count, errors = self.clean_directory(path)
+            self.log(f"   Cleaned {count} update cache items")
+        finally:
+            restarted, _ = self.run_elevated_command(["net", "start", "wuauserv"])
+            if not restarted:
+                self.log("Windows Update restart failed. Check wuauserv in Services.")
+        return restarted and errors == 0
+
+    def _disable_service(self, name: str) -> bool:
+        configured, _ = self.run_elevated_command(["sc.exe", "config", name, "start=", "disabled"])
+        if not configured:
+            self.log(f"Could not disable {name}")
+            return False
+        stopped, result = self.run_elevated_command(["sc.exe", "stop", name])
+        # ERROR_SERVICE_NOT_ACTIVE means the service was already stopped.
+        if not stopped and (result is None or result.returncode != 1062):
+            self.log(f"{name} startup disabled, but stop failed")
+            return False
+        self.log(f"   ✔️ {name} disabled")
+        return True
+
+    def _disable_telemetry(self) -> bool:
+        return self._disable_service("DiagTrack")
+
+    def _disable_sysmain(self) -> bool:
+        return self._disable_service("SysMain")
 
 
 class Win11OptimizerPro(ctk.CTk):
@@ -614,7 +600,8 @@ class Win11OptimizerPro(ctk.CTk):
         self.create_gui()
         
         # Start Hardware Monitoring
-        self.update_stats()
+        psutil.cpu_percent(interval=None)
+        self.after(500, self.update_stats)
         
         # Show admin warning if needed
         if not self.is_admin:
@@ -813,7 +800,7 @@ class Win11OptimizerPro(ctk.CTk):
         # Backup Registry
         self.btn_backup_reg = ctk.CTkButton(
             self.tab_safety,
-            text="💾 Backup Current Registry",
+            text="💾 Export HKEY_LOCAL_MACHINE",
             command=self.backup_full_registry,
             height=45,
             font=ctk.CTkFont(size=13)
@@ -910,7 +897,7 @@ Log File: {self.logger.log_file}
     def update_stats(self):
         """Update CPU and RAM stats"""
         try:
-            cpu_percent = psutil.cpu_percent(interval=1)
+            cpu_percent = psutil.cpu_percent(interval=None)
             ram_percent = psutil.virtual_memory().percent
             
             self.stats_label.configure(
@@ -923,16 +910,10 @@ Log File: {self.logger.log_file}
         self.after(3000, self.update_stats)
 
     def update_progress(self, current: int, total: int, step_name: str):
-        """Update progress bar and label"""
-        try:
-            progress = current / total
-            self.progress_bar.set(progress)
-            self.progress_label.configure(
-                text=f"{step_name}... ({current}/{total})"
-            )
-            self.update()
-        except Exception:
-            pass
+        self.after(0, self.progress_bar.set, (current - 1) / total)
+        self.after(0, lambda: self.progress_label.configure(
+            text=f"{step_name}... ({current}/{total})"
+        ))
 
     def confirm_optimization(self):
         """Ask user for confirmation before running optimization"""
@@ -945,7 +926,9 @@ Log File: {self.logger.log_file}
         
         response = messagebox.askyesno(
             "Confirm Optimization",
-            "This will modify system settings and clean temporary files.\n\n"
+            "This deletes temporary and Windows Update cache files, flushes DNS, "
+            "disables DiagTrack and SysMain, and selects High Performance.\n"
+            "Undo cannot reverse these steps.\n\n"
             "We STRONGLY recommend creating a restore point first.\n\n"
             "Continue?"
         )
@@ -965,15 +948,18 @@ Log File: {self.logger.log_file}
         thread.start()
 
     def _optimization_worker(self):
-        """Worker thread for optimization"""
+        success = False
         try:
-            self.engine.run_full_optimization(
-                progress_callback=self.update_progress
-            )
+            success = self.engine.run_full_optimization(progress_callback=self.update_progress)
         except Exception as e:
             self.logger.info(f"Optimization error: {e}")
         finally:
-            self.btn_optimize.configure(state="normal")
+            self.after(0, self._finish_optimization, success)
+
+    def _finish_optimization(self, success: bool):
+        self.progress_bar.set(1 if success else 0)
+        self.progress_label.configure(text="Complete" if success else "Incomplete — check logs")
+        self.btn_optimize.configure(state="normal")
 
     def run_tweak(self, command: Callable):
         """Run a single tweak in separate thread"""
@@ -1049,7 +1035,7 @@ Log File: {self.logger.log_file}
             )
 
     def backup_full_registry(self):
-        """Create full registry backup"""
+        """Create HKEY_LOCAL_MACHINE export"""
         if not self.is_admin:
             messagebox.showerror(
                 "Admin Required",
@@ -1065,10 +1051,10 @@ Log File: {self.logger.log_file}
 
     def _backup_registry_worker(self):
         """Worker for registry backup"""
-        self.logger.info("💾 Creating full registry backup...")
+        self.logger.info("💾 Creating HKEY_LOCAL_MACHINE export...")
         
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        backup_file = self.engine.backup_dir / f"FULL_REGISTRY_{timestamp}.reg"
+        backup_file = self.engine.backup_dir / f"HKLM_{timestamp}.reg"
         
         success, _ = self.engine.run_elevated_command([
             "reg", "export", "HKEY_LOCAL_MACHINE", str(backup_file), "/y"

@@ -15,7 +15,7 @@
 ## Features
 
 - System settings and performance options
-- Startup application management
+- Power plan and visual settings
 - Privacy and telemetry settings
 - Disk cleanup
 
@@ -31,6 +31,13 @@ python -m venv .venv
 
 Create a restore point and back up important data before modifying system settings. Review each action individually; avoid blindly applying every optimization. Some actions may require administrator privileges. Performance improvements and successful rollback are not guaranteed.
 
+Full optimization deletes temporary and update cache files, flushes DNS, disables DiagTrack and SysMain, and attempts to activate High Performance. Undo cannot reverse those steps. The registry export covers HKEY_LOCAL_MACHINE only.
+
+## Tests
+
+Run `python -m unittest -v` on Windows with the dependencies installed. The tests simulate system commands and use a temporary directory for cleanup checks.
+
 ## License
 
 See [LICENSE.txt](LICENSE.txt).
+
