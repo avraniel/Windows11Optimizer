@@ -656,7 +656,8 @@ class Win11OptimizerPro(ctk.CTk):
 
         metrics = ctk.CTkFrame(self.frame, fg_color="transparent")
         metrics.pack(fill="x", pady=(0, 18))
-        metrics.grid_columnconfigure((0, 1, 2), weight=1, uniform="metric")
+        for column in range(3):
+            metrics.grid_columnconfigure(column, weight=1, uniform="metric")
 
         def metric(column, heading, value, accent):
             card = ctk.CTkFrame(
