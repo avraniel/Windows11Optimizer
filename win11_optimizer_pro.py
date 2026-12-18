@@ -17,6 +17,7 @@ import shutil
 import stat
 import ctypes
 import threading
+import queue
 import sys
 import time
 import json
@@ -590,6 +591,7 @@ class Win11OptimizerPro(ctk.CTk):
         
         # Initialize Logger
         self.logger = Logger()
+        self._log_queue = queue.SimpleQueue()
         
         # Initialize Engine
         self.engine = OptimizationEngine(self.logger)
@@ -600,6 +602,7 @@ class Win11OptimizerPro(ctk.CTk):
         
         # Build GUI
         self.create_gui()
+        self.after(100, self._drain_log_queue)
         
         # Start Hardware Monitoring
         psutil.cpu_percent(interval=None)
@@ -909,17 +912,27 @@ Log File: {self.logger.log_file}
         open_btn.pack(side="left", padx=5)
 
     def log(self, message: str):
-        """Add message to all log displays"""
+        """Dispatch worker-thread log messages safely to Tk main thread."""
+        if threading.current_thread() is not threading.main_thread():
+            # Worker threads never touch Tk widgets directly.
+            self._log_queue.put(message)
+            return
+        self._append_log(message)
+
+    def _append_log(self, message: str):
+        for name in ("log_text", "logs_text"):
+            widget = getattr(self, name, None)
+            if widget is not None:
+                widget.insert("end", message + "\n")
+                widget.see("end")
+
+    def _drain_log_queue(self):
         try:
-            if hasattr(self, 'log_text'):
-                self.log_text.insert("end", message + "\n")
-                self.log_text.see("end")
-            
-            if hasattr(self, 'logs_text'):
-                self.logs_text.insert("end", message + "\n")
-                self.logs_text.see("end")
-        except Exception:
+            while True:
+                self._append_log(self._log_queue.get_nowait())
+        except queue.Empty:
             pass
+        self.after(100, self._drain_log_queue)
 
     def update_stats(self):
         """Update CPU and RAM stats"""
@@ -1021,15 +1034,15 @@ Log File: {self.logger.log_file}
         """Worker for tool installation"""
         installed = self.engine.install_tools()
         if installed:
-            messagebox.showinfo(
+            self.after(0, lambda: messagebox.showinfo(
                 "Installation Complete",
                 f"Successfully installed:\n\n" + "\n".join(f"✔️ {tool}" for tool in installed)
-            )
+            ))
         else:
-            messagebox.showwarning(
+            self.after(0, lambda: messagebox.showwarning(
                 "Installation Failed",
                 "No tools were installed. Check logs for details."
-            )
+            ))
 
     def create_restore_point_thread(self):
         """Create restore point in separate thread"""
@@ -1050,15 +1063,15 @@ Log File: {self.logger.log_file}
         """Worker for restore point creation"""
         success = self.engine.create_restore_point()
         if success:
-            messagebox.showinfo(
+            self.after(0, lambda: messagebox.showinfo(
                 "Success",
                 "System restore point created successfully!"
-            )
+            ))
         else:
-            messagebox.showwarning(
+            self.after(0, lambda: messagebox.showwarning(
                 "Warning",
                 "Restore point creation may have failed. Check logs for details."
-            )
+            ))
 
     def backup_full_registry(self):
         """Create HKEY_LOCAL_MACHINE export"""
@@ -1088,16 +1101,16 @@ Log File: {self.logger.log_file}
         
         if success:
             self.logger.info(f"   ✔️ Registry backed up to: {backup_file.name}")
-            messagebox.showinfo(
+            self.after(0, lambda: messagebox.showinfo(
                 "Success",
                 f"Registry backed up successfully to:\n{backup_file}"
-            )
+            ))
         else:
             self.logger.info("   ❌ Registry backup failed")
-            messagebox.showerror(
+            self.after(0, lambda: messagebox.showerror(
                 "Error",
                 "Registry backup failed. Check logs for details."
-            )
+            ))
 
     def undo_last_action(self):
         """Undo the last modification"""
@@ -1142,18 +1155,19 @@ Log File: {self.logger.log_file}
             
             if success:
                 self.logger.info("   ✔️ Registry restored successfully")
-                messagebox.showinfo(
+                self.after(0, lambda: messagebox.showinfo(
                     "Success",
                     "Registry restored successfully.\n\nYou may need to restart for changes to take effect."
-                )
+                ))
             else:
-                messagebox.showerror(
+                self.after(0, lambda: messagebox.showerror(
                     "Error",
                     "Registry restoration failed. Check logs for details."
-                )
+                ))
         except Exception as e:
             self.logger.info(f"   ❌ Restore error: {e}")
-            messagebox.showerror("Error", str(e))
+            error_message = str(e)
+            self.after(0, lambda: messagebox.showerror("Error", error_message))
 
     def clear_logs(self):
         """Clear the logs display"""
