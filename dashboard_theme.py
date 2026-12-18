@@ -1,22 +1,18 @@
-"""Visual design tokens for Windows 11 Optimizer Pro.
-
-Keep the palette here so the dashboard can be reskinned without touching
-optimization or registry logic.
-"""
+"""Graphite and crimson visual tokens for the approved dashboard."""
 from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Palette:
-    background: str = "#090D16"
-    surface: str = "#121A29"
-    surface_alt: str = "#182235"
-    border: str = "#283449"
-    text: str = "#F2F6FC"
-    muted: str = "#91A1B8"
-    accent: str = "#F0445C"
-    accent_hover: str = "#D63850"
-    blue: str = "#61B4FF"
-    green: str = "#39D0A0"
-    amber: str = "#FFCA70"
+    background: str = "#09090B"
+    surface: str = "#121215"
+    surface_alt: str = "#1C1C20"
+    border: str = "#29292F"
+    text: str = "#F5F5F7"
+    muted: str = "#A0A0AA"
+    accent: str = "#E21F36"
+    accent_hover: str = "#B8192B"
+    blue: str = "#71A5FF"
+    green: str = "#48D18C"
+    amber: str = "#EAB65D"
 
 DARK = Palette()
