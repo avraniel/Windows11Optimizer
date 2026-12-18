@@ -10,6 +10,7 @@ Date: 2026-03-03
 import tkinter
 from tkinter import messagebox
 import customtkinter as ctk
+from dashboard_theme import DARK
 import os
 import subprocess
 import shutil
@@ -582,8 +583,9 @@ class Win11OptimizerPro(ctk.CTk):
         
         # Window Configuration
         self.title("Windows 11 Optimizer & Productivity Suite Pro")
-        self.geometry("1000x800")
-        self.resizable(False, False)
+        self.geometry("1180x820")
+        self.minsize(1000, 710)
+        self.configure(fg_color=DARK.background)
         self.eval('tk::PlaceWindow . center')
         
         # Initialize Logger
@@ -612,55 +614,89 @@ class Win11OptimizerPro(ctk.CTk):
             )
 
     def create_gui(self):
-        """Create the main GUI layout"""
-        # Main Container
-        self.frame = ctk.CTkFrame(self, corner_radius=0)
-        self.frame.pack(fill="both", expand=True, padx=20, pady=20)
+        """Modern adaptive workspace with navigation, metric cards and focus panels."""
+        self.frame = ctk.CTkFrame(self, fg_color=DARK.background, corner_radius=0)
+        self.frame.pack(fill="both", expand=True, padx=22, pady=18)
 
-        # --- Top Frame: Header & Live Stats ---
-        self.top_frame = ctk.CTkFrame(self.frame, fg_color="transparent")
-        self.top_frame.pack(fill="x", pady=(0, 10))
-
+        header = ctk.CTkFrame(self.frame, fg_color="transparent")
+        header.pack(fill="x", pady=(2, 20))
+        brand = ctk.CTkFrame(header, fg_color="transparent")
+        brand.pack(side="left")
+        ctk.CTkLabel(
+            brand, text="R  /  WINDOWS OPTIMIZER",
+            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
+            text_color=DARK.accent,
+        ).pack(anchor="w")
         self.title_label = ctk.CTkLabel(
-            self.top_frame,
-            text="🚀 Windows 11 Optimizer Pro",
-            font=ctk.CTkFont(size=24, weight="bold")
+            brand, text="System control center",
+            font=ctk.CTkFont(family="Segoe UI", size=29, weight="bold"),
+            text_color=DARK.text,
         )
-        self.title_label.pack(side="left")
+        self.title_label.pack(anchor="w")
+        ctk.CTkLabel(
+            brand, text="Monitor your PC. Tune responsibly. Stay in control.",
+            font=ctk.CTkFont(family="Segoe UI", size=12),
+            text_color=DARK.muted,
+        ).pack(anchor="w", pady=(2, 0))
 
-        # Live Stats Frame
-        self.stats_frame = ctk.CTkFrame(self.top_frame, fg_color="transparent")
-        self.stats_frame.pack(side="right")
-        
-        self.stats_label = ctk.CTkLabel(
-            self.stats_frame,
-            text="CPU: 0%  |  RAM: 0%",
-            font=ctk.CTkFont(size=14, weight="bold"),
-            text_color="#00FF00"
-        )
-        self.stats_label.pack(side="right", padx=10)
-
-        # Admin Warning
-        admin_status = "✅ Admin Active" if self.is_admin else "⚠️ Admin Required (Restart as Admin)"
-        color = "#00FF00" if self.is_admin else "#FFCC00"
+        access = ctk.CTkFrame(header, fg_color=DARK.surface, corner_radius=14,
+                              border_width=1, border_color=DARK.border)
+        access.pack(side="right", padx=(18, 0))
+        admin_status = "ADMINISTRATOR" if self.is_admin else "STANDARD USER"
+        admin_color = DARK.green if self.is_admin else DARK.amber
         self.admin_label = ctk.CTkLabel(
-            self.frame,
-            text=admin_status,
-            text_color=color,
-            font=ctk.CTkFont(size=12)
+            access, text=f"●  {admin_status}",
+            text_color=admin_color,
+            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
         )
-        self.admin_label.pack(pady=5)
+        self.admin_label.pack(padx=18, pady=12)
 
-        # --- Tab View ---
-        self.tabview = ctk.CTkTabview(self.frame, width=960, height=600)
-        self.tabview.pack(pady=5, fill="both", expand=True)
-        
-        self.tab_optimize = self.tabview.add("🛠️ Optimization")
-        self.tab_tweaks = self.tabview.add("⚡ Productivity Tweaks")
-        self.tab_safety = self.tabview.add("🛡️ Safety & Backup")
-        self.tab_logs = self.tabview.add("📋 Logs")
+        metrics = ctk.CTkFrame(self.frame, fg_color="transparent")
+        metrics.pack(fill="x", pady=(0, 18))
+        metrics.grid_columnconfigure((0, 1, 2), weight=1, uniform="metric")
 
-        # Populate Tabs
+        def metric(column, heading, value, accent):
+            card = ctk.CTkFrame(
+                metrics, fg_color=DARK.surface, corner_radius=15,
+                border_width=1, border_color=DARK.border,
+            )
+            card.grid(row=0, column=column, sticky="ew",
+                      padx=(0, 12) if column < 2 else 0)
+            ctk.CTkLabel(
+                card, text=heading, anchor="w", text_color=DARK.muted,
+                font=ctk.CTkFont(family="Segoe UI", size=12),
+            ).pack(fill="x", padx=20, pady=(16, 3))
+            label = ctk.CTkLabel(
+                card, text=value, anchor="w", text_color=accent,
+                font=ctk.CTkFont(family="Segoe UI", size=25, weight="bold"),
+            )
+            label.pack(fill="x", padx=20, pady=(0, 18))
+            return label
+
+        self.cpu_metric = metric(0, "PROCESSOR LOAD", "0%", DARK.blue)
+        self.ram_metric = metric(1, "MEMORY USAGE", "0%", DARK.green)
+        self.access_metric = metric(
+            2, "SYSTEM ACCESS",
+            "Elevated" if self.is_admin else "Limited", admin_color,
+        )
+        # Retained for compatibility with code paths that reference stats_label.
+        self.stats_label = self.cpu_metric
+
+        self.tabview = ctk.CTkTabview(
+            self.frame, fg_color=DARK.surface,
+            segmented_button_fg_color=DARK.surface_alt,
+            segmented_button_selected_color=DARK.accent,
+            segmented_button_selected_hover_color=DARK.accent_hover,
+            segmented_button_unselected_color=DARK.surface_alt,
+            segmented_button_unselected_hover_color=DARK.border,
+            text_color=DARK.text, corner_radius=16,
+        )
+        self.tabview.pack(fill="both", expand=True)
+        self.tab_optimize = self.tabview.add("Overview")
+        self.tab_tweaks = self.tabview.add("System Tweaks")
+        self.tab_safety = self.tabview.add("Recovery")
+        self.tab_logs = self.tabview.add("Activity Log")
+
         self.setup_optimization_tab()
         self.setup_tweaks_tab()
         self.setup_safety_tab()
@@ -674,12 +710,13 @@ class Win11OptimizerPro(ctk.CTk):
         
         self.progress_label = ctk.CTkLabel(
             self.progress_frame,
-            text="Ready",
+            text="Ready to inspect and optimize",
+            text_color=DARK.muted,
             font=ctk.CTkFont(size=12)
         )
         self.progress_label.pack()
         
-        self.progress_bar = ctk.CTkProgressBar(self.tab_optimize, width=600, mode="determinate")
+        self.progress_bar = ctk.CTkProgressBar(\n            self.tab_optimize, mode="determinate", progress_color=DARK.accent\n        )
         self.progress_bar.pack(pady=5)
         self.progress_bar.set(0)
 
@@ -687,8 +724,7 @@ class Win11OptimizerPro(ctk.CTk):
         self.log_text = ctk.CTkTextbox(
             self.tab_optimize,
             height=350,
-            corner_radius=8,
-            font=("Consolas", 10)
+            corner_radius=12, fg_color=DARK.background, text_color=DARK.text,\n            border_width=1, border_color=DARK.border,\n            font=("Consolas", 11)
         )
         self.log_text.pack(pady=10, padx=10, fill="both", expand=True)
 
@@ -698,11 +734,9 @@ class Win11OptimizerPro(ctk.CTk):
 
         self.btn_optimize = ctk.CTkButton(
             btn_frame,
-            text="🚀 RUN FULL OPTIMIZATION",
+            text="Run full optimization",
             command=self.confirm_optimization,
-            height=45,
-            width=250,
-            font=ctk.CTkFont(size=14, weight="bold")
+            height=46, width=250, fg_color=DARK.accent,\n            hover_color=DARK.accent_hover, corner_radius=10,\n            font=ctk.CTkFont(size=14, weight="bold")
         )
         self.btn_optimize.pack(side="left", padx=5)
         
@@ -712,8 +746,7 @@ class Win11OptimizerPro(ctk.CTk):
             command=self.undo_last_action,
             height=45,
             width=180,
-            fg_color="#D9534F",
-            hover_color="#C9302C"
+            fg_color=DARK.surface_alt,\n            hover_color=DARK.border
         )
         self.btn_undo.pack(side="left", padx=5)
 
@@ -721,14 +754,14 @@ class Win11OptimizerPro(ctk.CTk):
         """Setup the productivity tweaks tab"""
         label = ctk.CTkLabel(
             self.tab_tweaks,
-            text="One-Click System Tweaks",
+            text="Make Windows work your way",
             font=ctk.CTkFont(size=18, weight="bold")
         )
         label.pack(pady=15)
 
         tweaks = [
             ("🖱️ Restore Old Right-Click Menu", self.engine.fix_context_menu, 
-             "Brings back Windows 10 style context menu"),
+             "Changes Explorer context-menu behavior"),
             ("🗑️ Debloat: Remove Cortana & Apps", self.engine.remove_bloatware, 
              "Removes unnecessary pre-installed apps"),
             ("💨 Disable Animations (Speed UI)", self.engine.disable_animations, 
@@ -742,8 +775,7 @@ class Win11OptimizerPro(ctk.CTk):
                 self.tab_tweaks,
                 text=text,
                 command=lambda c=command: self.run_tweak(c),
-                height=45,
-                font=ctk.CTkFont(size=13)
+                height=45, fg_color=DARK.surface_alt,\n                hover_color=DARK.border, corner_radius=10,\n                font=ctk.CTkFont(size=13)
             )
             btn.pack(pady=8, padx=30, fill="x")
             
@@ -751,13 +783,13 @@ class Win11OptimizerPro(ctk.CTk):
             tip = ctk.CTkLabel(
                 self.tab_tweaks,
                 text=tooltip,
-                text_color="gray",
+                text_color=DARK.muted,
                 font=ctk.CTkFont(size=10)
             )
             tip.pack(pady=(0, 5))
 
         # Install Tools Section
-        separator = ctk.CTkFrame(self.tab_tweaks, height=2, fg_color="gray")
+        separator = ctk.CTkFrame(self.tab_tweaks, height=1, fg_color=DARK.border)
         separator.pack(pady=20, padx=30, fill="x")
         
         install_label = ctk.CTkLabel(
@@ -770,8 +802,7 @@ class Win11OptimizerPro(ctk.CTk):
         self.btn_install_tools = ctk.CTkButton(
             self.tab_tweaks,
             text="📦 Install PowerToys, Everything & Flow",
-            fg_color="#2E8B57",
-            hover_color="#206840",
+            fg_color=DARK.accent,\n            hover_color=DARK.accent_hover,
             command=self.install_tools_thread,
             height=50,
             font=ctk.CTkFont(size=14, weight="bold")
@@ -782,7 +813,7 @@ class Win11OptimizerPro(ctk.CTk):
         """Setup the safety and backup tab"""
         label = ctk.CTkLabel(
             self.tab_safety,
-            text="Safety & Recovery Center",
+            text="Safety & recovery",
             font=ctk.CTkFont(size=18, weight="bold")
         )
         label.pack(pady=15)
@@ -846,17 +877,13 @@ Log File: {self.logger.log_file}
         """Setup the logs tab"""
         label = ctk.CTkLabel(
             self.tab_logs,
-            text="Application Logs",
+            text="Activity & diagnostics",
             font=ctk.CTkFont(size=18, weight="bold")
         )
         label.pack(pady=15)
 
         # Logs textbox
-        self.logs_text = ctk.CTkTextbox(
-            self.tab_logs,
-            corner_radius=8,
-            font=("Consolas", 10)
-        )
+        self.logs_text = ctk.CTkTextbox(\n            self.tab_logs, corner_radius=12, fg_color=DARK.background,\n            text_color=DARK.text, border_width=1, border_color=DARK.border,\n            font=("Consolas", 11)\n        )
         self.logs_text.pack(pady=10, padx=10, fill="both", expand=True)
 
         # Buttons
@@ -900,9 +927,8 @@ Log File: {self.logger.log_file}
             cpu_percent = psutil.cpu_percent(interval=None)
             ram_percent = psutil.virtual_memory().percent
             
-            self.stats_label.configure(
-                text=f"CPU: {cpu_percent:.1f}%  |  RAM: {ram_percent:.1f}%"
-            )
+            self.cpu_metric.configure(text=f"{cpu_percent:.1f}%")
+            self.ram_metric.configure(text=f"{ram_percent:.1f}%")
         except Exception as e:
             self.logger.info(f"Stats update error: {e}")
         
@@ -910,7 +936,7 @@ Log File: {self.logger.log_file}
         self.after(3000, self.update_stats)
 
     def update_progress(self, current: int, total: int, step_name: str):
-        self.after(0, self.progress_bar.set, (current - 1) / total)
+        self.after(0, self.progress_bar.set, current / total)
         self.after(0, lambda: self.progress_label.configure(
             text=f"{step_name}... ({current}/{total})"
         ))
