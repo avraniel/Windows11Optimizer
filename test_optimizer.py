@@ -12,6 +12,7 @@ class OptimizerTests(unittest.TestCase):
         self.engine.logger = Mock()
         self.engine.is_admin = True
         self.run_cmd = self.engine.run_elevated_command = Mock(return_value=(False, None))
+        self.engine._windows_directory = Mock(return_value=Path("C:/Windows"))
 
     def test_skip_cache_when_stop_fails(self):
         with patch.object(self.engine, "clean_directory") as clean:
@@ -38,9 +39,13 @@ class OptimizerTests(unittest.TestCase):
                          ["sc.exe", "config", "SysMain", "start=", "disabled"])
 
     def test_partial_run(self):
-        with patch.object(self.engine, "clean_directory", return_value=(0, 0)):
-            self.assertFalse(self.engine.run_full_optimization())
-        self.assertIn("Flushing DNS Cache", self.engine.logger.info.call_args.args[0])
+        self.engine.create_restore_point = Mock(return_value=True)
+        self.engine._clean_temp = Mock(return_value=True)
+        self.engine._flush_dns = Mock(return_value=False)
+        self.engine._clean_update_cache = Mock()
+        self.assertFalse(self.engine.run_full_optimization(confirmed=True, safe_mode=False))
+        self.engine._clean_update_cache.assert_not_called()
+        self.assertIn("Flush DNS cache", self.engine.logger.info.call_args.args[0])
 
     def test_non_admin(self):
         self.engine.is_admin = False
